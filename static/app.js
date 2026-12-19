@@ -40,33 +40,8 @@
   const paneYoutube = document.getElementById('paneYoutube');
   const chooseFileBtn = document.getElementById('chooseFileBtn');
   const youtubeUrlInput = document.getElementById('youtubeUrl');
-  const youtubeUserInput = document.getElementById('youtubeUser');
-  const youtubePassInput = document.getElementById('youtubePass');
   const youtubeSubmitBtn = document.getElementById('youtubeSubmitBtn');
   const youtubeNote = document.getElementById('youtubeNote');
-
-  const loginBtn = document.getElementById('loginBtn');
-  const logoutBtn = document.getElementById('logoutBtn');
-  const userDisplay = document.getElementById('userDisplay');
-  const adminBtn = document.getElementById('adminBtn');
-  const loginModalBackdrop = document.getElementById('loginModalBackdrop');
-  const loginModalClose = document.getElementById('loginModalClose');
-  const loginForm = document.getElementById('loginForm');
-  const loginUsername = document.getElementById('loginUsername');
-  const loginPassword = document.getElementById('loginPassword');
-  const loginError = document.getElementById('loginError');
-  const adminModalBackdrop = document.getElementById('adminModalBackdrop');
-  const adminModalClose = document.getElementById('adminModalClose');
-  const userList = document.getElementById('userList');
-  const addUserForm = document.getElementById('addUserForm');
-  const newUsername = document.getElementById('newUsername');
-  const newPassword = document.getElementById('newPassword');
-  const newIsAdmin = document.getElementById('newIsAdmin');
-  const addUserBtn = document.getElementById('addUserBtn');
-  const adminError = document.getElementById('adminError');
-  const youtubeLoginPrompt = document.getElementById('youtubeLoginPrompt');
-  const youtubeLoginRequired = document.getElementById('youtubeLoginRequired');
-  const youtubeContent = document.getElementById('youtubeContent');
 
   // ---------- State ----------
   let db = null;
@@ -74,10 +49,6 @@
   let currentIndex = -1;
   let isPlaying = false;
   let isDragging = false;
-
-  let currentUser = null;
-  let isAdmin = false;
-
   let draggedIndex = null;
 
   const DB_NAME = 'MusicPlayerDB';
@@ -523,13 +494,10 @@
       switchModalTab('file');
       youtubeNote.hidden = true;
       youtubeUrlInput.value = '';
-      youtubeUserInput.value = '';
-      youtubePassInput.value = '';
-      updateUIForAuth();
     }
   }
 
-  async function importFromYoutube({ url, username, password }) {
+  async function importFromYoutube({ url }) {
     try {
       youtubeNote.hidden = false;
       youtubeNote.textContent = 'Downloading and converting, please wait…';
@@ -537,9 +505,8 @@
 
       const res = await fetch('/api/import-youtube', {
         method: 'POST',
-        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, username, password })
+        body: JSON.stringify({ url })
       });
 
       if (!res.ok) {
@@ -564,11 +531,7 @@
       youtubeNote.textContent = '✅ Successfully added!';
       youtubeNote.hidden = false;
       youtubeSubmitBtn.disabled = false;
-
-      // Clear fields
       youtubeUrlInput.value = '';
-      youtubeUserInput.value = '';
-      youtubePassInput.value = '';
 
     } catch (err) {
       youtubeNote.textContent = '❌ ' + (err.message || 'Import failed');
@@ -606,62 +569,6 @@
     }
   }
 
-  // ---------------- Auth ---------------
-
-  async function fetchWithAuth(url, options = {}) {
-    options.credentials = 'include';
-    options.headers = options.headers || {};
-    if (options.body && typeof options.body === 'object') {
-      options.headers['Content-Type'] = 'application/json';
-      options.body = JSON.stringify(options.body);
-    }
-    const res = await fetch(url, options);
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || res.statusText);
-    }
-    return res;
-  }
-
-  async function checkAuth() {
-    try {
-      const res = await fetch('/api/me', { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        currentUser = data.username;
-        isAdmin = data.is_admin;
-        updateUIForAuth();
-        return true;
-      }
-    } catch (e) {
-      // ignore
-    }
-    currentUser = null;
-    isAdmin = false;
-    updateUIForAuth();
-    return false;
-  }
-
-  function updateUIForAuth() {
-    if (currentUser) {
-      loginBtn.hidden = true;
-      logoutBtn.hidden = false;
-      userDisplay.hidden = false;
-      userDisplay.textContent = currentUser;
-      adminBtn.hidden = !isAdmin;
-      // YouTube tab
-      youtubeLoginRequired.hidden = true;
-      youtubeContent.hidden = false;
-    } else {
-      loginBtn.hidden = false;
-      logoutBtn.hidden = true;
-      userDisplay.hidden = true;
-      adminBtn.hidden = true;
-      youtubeLoginRequired.hidden = false;
-      youtubeContent.hidden = true;
-    }
-  }
-
   // ---------- Event listeners ----------
   uploadBtn.addEventListener('click', () => setModalOpen(true));
   modalCloseBtn.addEventListener('click', () => setModalOpen(false));
@@ -679,11 +586,7 @@
       youtubeNote.textContent = 'Enter a YouTube URL first.';
       return;
     }
-    importFromYoutube({
-      url,
-      username: youtubeUserInput.value,
-      password: youtubePassInput.value,
-    });
+    importFromYoutube({ url });
   });
 
   fileInput.addEventListener('change', async (e) => {
@@ -770,112 +673,6 @@
     }
   });
 
-  loginBtn.addEventListener('click', () => {
-  loginModalBackdrop.hidden = false;
-  loginError.hidden = true;
-  loginUsername.value = '';
-  loginPassword.value = '';
-  });
-
-  loginModalClose.addEventListener('click', () => loginModalBackdrop.hidden = true);
-  loginModalBackdrop.addEventListener('click', (e) => {
-    if (e.target === loginModalBackdrop) loginModalBackdrop.hidden = true;
-  });
-
-  loginForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    loginError.hidden = true;
-    try {
-      const res = await fetch('/api/login', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: loginUsername.value, password: loginPassword.value })
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        loginError.textContent = err.error || 'Login failed';
-        loginError.hidden = false;
-        return;
-      }
-      const data = await res.json();
-      currentUser = data.user.username;
-      isAdmin = data.user.is_admin;
-      updateUIForAuth();
-      loginModalBackdrop.hidden = true;
-    } catch (err) {
-      loginError.textContent = err.message || 'Network error';
-      loginError.hidden = false;
-    }
-  });
-
-  logoutBtn.addEventListener('click', async () => {
-    await fetch('/api/logout', { method: 'POST', credentials: 'include' });
-    currentUser = null;
-    isAdmin = false;
-    updateUIForAuth();
-  });
-
-  adminBtn.addEventListener('click', async () => {
-    if (!isAdmin) return;
-    adminModalBackdrop.hidden = false;
-    adminError.hidden = true;
-    await refreshUserList();
-  });
-
-  adminModalClose.addEventListener('click', () => adminModalBackdrop.hidden = true);
-  adminModalBackdrop.addEventListener('click', (e) => {
-    if (e.target === adminModalBackdrop) adminModalBackdrop.hidden = true;
-  });
-
-  async function refreshUserList() {
-    try {
-      const res = await fetch('/api/users', { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch users');
-      const users = await res.json();
-      userList.innerHTML = users.map(u =>
-        `<li><span>${u.username}</span> ${u.is_admin ? '⭐' : ''}</li>`
-      ).join('');
-    } catch (err) {
-      adminError.textContent = err.message;
-      adminError.hidden = false;
-    }
-  }
-
-  addUserBtn.addEventListener('click', async () => {
-    const username = newUsername.value.trim();
-    const password = newPassword.value.trim();
-    if (!username || !password) {
-      adminError.textContent = 'Username and password required';
-      adminError.hidden = false;
-      return;
-    }
-    try {
-      const res = await fetch('/api/users', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password, is_admin: newIsAdmin.checked })
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to add user');
-      }
-      newUsername.value = '';
-      newPassword.value = '';
-      newIsAdmin.checked = false;
-      adminError.hidden = true;
-      await refreshUserList();
-    } catch (err) {
-      adminError.textContent = err.message;
-      adminError.hidden = false;
-    }
-  });
-
-  youtubeLoginPrompt.addEventListener('click', () => {
-    loginBtn.click();
-  });
-
   document.addEventListener('click', (e) => {
     const toggleBtn = e.target.closest('.toggle-password-btn');
     if (!toggleBtn) return;
@@ -937,5 +734,4 @@
   }
 
   init();
-  checkAuth();
 })();

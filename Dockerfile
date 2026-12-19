@@ -1,18 +1,30 @@
-FROM python:3.11-slim-trixie
+# ---- Build stage ----
+FROM rust:1-alpine AS builder
 
-# Install ffmpeg (required by yt-dlp)
-RUN apt-get update && apt-get install -y ffmpeg && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache musl-dev
+RUN rustup target add x86_64-unknown-linux-musl
 
-WORKDIR /app/backend
+WORKDIR /build
 
-# Copy and install Python dependencies first (for better caching)
-COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY Cargo.toml Cargo.lock* ./
 
-# Copy the rest of the backend code and static files
-COPY backend/ /app/backend/
-COPY static /app/static/
+COPY src ./src
+RUN cargo build --release --target x86_64-unknown-linux-musl
+
+# ---- Runtime stage ----
+FROM alpine:latest
+
+RUN apk add --no-cache ffmpeg python3 yt-dlp
+
+
+WORKDIR /app
+
+COPY --from=builder /build/target/x86_64-unknown-linux-musl/release/wavelen /app/wavelen
+COPY static /app/static
 
 EXPOSE 5000
 
-CMD ["python", "app.py"]
+ENV STATIC_DIR=/app/static
+ENV PORT=5000
+
+CMD ["/app/wavelen"]
